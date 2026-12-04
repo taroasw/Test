@@ -563,7 +563,7 @@ class Settings(
     var canvasEnabledSources by preference(CanvasEnabledSourcesKey, "")
     var lyricsShowTranslations by preference(false)
     var lyricsAiTranslationEnabled by preference(false)
-    var lyricsAiProvider by preference("OpenRouter")
+    var lyricsAiProvider by preference("Google Translate")
     var lyricsAiApiKey by preference("")
     var lyricsOpenRouterOAuthKey by preference(LyricsOpenRouterOAuthKey, "")
     var lyricsOpenRouterOAuthSession by preference(LyricsOpenRouterOAuthSessionKey, "")
