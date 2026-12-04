@@ -2307,9 +2307,10 @@ internal fun BentoPortraitPlayerContent(
                     WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom),
                 ).padding(horizontal = 24.dp)
                 .padding(top = 16.dp)
-                // A scrollable Column does not clip its content: without this,
-                // the Up Next rows below the fold draw over the bottom action bar.
-                .clipToBounds(),
+                // Clip the column to its bounds in a graphics layer: a plain
+                // clipRect does not cut off the LazyColumn rows below the fold,
+                // so they would draw over the bottom action bar.
+                .graphicsLayer { clip = true },
     ) {
         // Top bar: collapse chevron, NOW PLAYING, lyrics menu, like.
         Row(
