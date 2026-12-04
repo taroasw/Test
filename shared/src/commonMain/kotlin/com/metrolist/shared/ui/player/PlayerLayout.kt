@@ -2629,14 +2629,18 @@ private fun BentoLyricsTile(
         modifier =
             modifier
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(16.dp))
-                .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
         previousLines.forEach { line ->
             key(line) {
                 Text(
                     text = contextLyricsText(line),
-                    style = MaterialTheme.typography.bodySmall,
+                    style =
+                        MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                        ),
                     color = tileTextColor.copy(alpha = 0.45f),
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
@@ -2647,7 +2651,11 @@ private fun BentoLyricsTile(
             key(line) {
                 Text(
                     text = contextLyricsText(line),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style =
+                        MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 13.sp,
+                            lineHeight = 17.sp,
+                        ),
                     fontWeight = FontWeight.Bold,
                     color = tileTextColor,
                     maxLines = 3,
@@ -2659,7 +2667,11 @@ private fun BentoLyricsTile(
             key(line) {
                 Text(
                     text = contextLyricsText(line),
-                    style = MaterialTheme.typography.bodySmall,
+                    style =
+                        MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                        ),
                     color = tileTextColor.copy(alpha = 0.45f),
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
