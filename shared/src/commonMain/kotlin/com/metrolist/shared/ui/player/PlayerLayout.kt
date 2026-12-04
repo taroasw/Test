@@ -2576,13 +2576,20 @@ private fun BentoLyricsTile(
                 .takeLast(2)
         }
     val currentLine = lyrics.getOrNull(currentLineIndex)
+    val followingLines =
+        remember(lyrics, currentLineIndex) {
+            lyrics
+                .drop((currentLineIndex + 1).coerceAtLeast(0))
+                .filter { !it.isBackground && it.text.isNotBlank() }
+                .take(2)
+        }
     val tileTextColor = MaterialTheme.colorScheme.onSurface
     Column(
         modifier =
             modifier
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(16.dp))
                 .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
     ) {
         previousLines.forEach { line ->
             key(line) {
@@ -2602,6 +2609,17 @@ private fun BentoLyricsTile(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = tileTextColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        followingLines.forEach { line ->
+            key(line) {
+                Text(
+                    text = contextLyricsText(line),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = tileTextColor.copy(alpha = 0.45f),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
