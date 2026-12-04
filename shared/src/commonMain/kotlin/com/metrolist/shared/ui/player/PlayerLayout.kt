@@ -2235,10 +2235,10 @@ internal fun BentoPortraitPlayerContent(
     // most once per song, so hiding the lyrics mid-song stays hidden until
     // the next song. Songs without lyrics never trigger it.
     var lyricsAutoShownSongId by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(currentSong?.id, lyrics.isNotEmpty(), uiState.isLyricsLoading) {
+    LaunchedEffect(currentSong?.id, uiState.lyrics.isNotEmpty(), uiState.isLyricsLoading) {
         val songId = currentSong?.id ?: return@LaunchedEffect
         if (lyricsAutoShownSongId == songId) return@LaunchedEffect
-        if (lyrics.isNotEmpty() || uiState.isLyricsLoading) {
+        if (uiState.lyrics.isNotEmpty() || uiState.isLyricsLoading) {
             lyricsAutoShownSongId = songId
             viewModel.setLyricsVisible(true)
         }
