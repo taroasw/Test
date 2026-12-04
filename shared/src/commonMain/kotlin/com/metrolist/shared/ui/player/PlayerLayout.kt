@@ -2178,10 +2178,15 @@ internal fun vintagePlayerControlsText() =
 // of overlapping, like the standard portrait player does on short screens.
 private val BentoScrollThresholdHeight = 780.dp
 
-// Fixed height of the scrolling Bento column. Must fit the whole fixed
-// content (~629dp with a queue) plus the column insets, so every element
-// stays reachable by scrolling.
+// Fixed height of the scrolling Bento column. With the queue list at its
+// fixed scrolling height below, the whole content (~877dp) no longer fits;
+// that is fine, the column scrolls and every element stays reachable.
 private val BentoScrollContentHeight = 700.dp
+
+// Up Next rows are 72-80dp tall; show about three rows when the column
+// scrolls. weight(1f) collapses to zero inside a scrollable Column, so the
+// list needs a fixed height here; it scrolls internally for longer queues.
+private val BentoScrollingQueueHeight = 240.dp
 
 /**
  * Bento Grid player layout, portrait phones only (see the v5-bento mockup).
@@ -2494,7 +2499,15 @@ internal fun BentoPortraitPlayerContent(
             )
             Spacer(modifier = Modifier.height(8.dp))
             LazyColumn(
-                modifier = Modifier.weight(1f, fill = true).fillMaxWidth(),
+                modifier =
+                    if (scrollsBento) {
+                        // Fixed height: weight(1f) collapses to zero inside
+                        // the scrollable column above, so no queue rows
+                        // would render at all on short screens.
+                        Modifier.height(BentoScrollingQueueHeight).fillMaxWidth()
+                    } else {
+                        Modifier.weight(1f, fill = true).fillMaxWidth()
+                    },
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(bottom = 8.dp),
             ) {
