@@ -202,7 +202,8 @@ import com.metrolist.shared.ui.utils.verticalScrollWithDrag
 import com.metrolist.shared.utils.Logger
 import com.metrolist.shared.utils.formatDuration
 import com.metrolist.shared.viewmodels.PlayerViewModel
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.filter
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.max
 
@@ -2242,9 +2243,17 @@ internal fun BentoPortraitPlayerContent(
     // lyrics view opens, scrolling switches off and the lyrics flex again.
     val scrollsBento = maxHeight < BentoScrollThresholdHeight && !uiState.isLyricsVisible
     // Open on the playback controls; the bottom bar would otherwise cover them.
+    // The first maxValue can be a partial measurement (before the fixed-height
+    // Up Next list is laid out), so keep following it until the content height
+    // settles. This only fires when the content height changes, so scrolling
+    // up manually is never undone by it.
     LaunchedEffect(scrollsBento) {
         if (scrollsBento) {
-            bentoScroll.scrollTo(snapshotFlow { bentoScroll.maxValue }.first { it > 0 })
+            snapshotFlow { bentoScroll.maxValue }
+                .filter { it > 0 }
+                .collect { max ->
+                    if (bentoScroll.value < max) bentoScroll.scrollTo(max)
+                }
         }
     }
     // Auto-show the full lyrics view when a song with lyrics starts, so the
@@ -2298,7 +2307,10 @@ internal fun BentoPortraitPlayerContent(
                 .windowInsetsPadding(
                     WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom),
                 ).padding(horizontal = 24.dp)
-                .padding(top = 16.dp),
+                .padding(top = 16.dp)
+                // A scrollable Column does not clip its content: without this,
+                // the Up Next rows below the fold draw over the bottom action bar.
+                .clipToBounds(),
     ) {
         // Top bar: collapse chevron, NOW PLAYING, lyrics menu, like.
         Row(
