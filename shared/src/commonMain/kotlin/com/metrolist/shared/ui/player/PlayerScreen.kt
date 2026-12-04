@@ -1461,7 +1461,7 @@ fun PlayerScreen(
                                 .background(backgroundColor),
                     )
 
-                    if (isPlayerContentVisible && !isInPipMode && !isFullscreen) {
+                    if (isPlayerContentVisible && !isInPipMode && !isFullscreen && playerType != PlayerType.BENTO) {
                         Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (queueCoversPlayer) 0f else 1f }) {
                             if (playerBackground == PlayerBackgroundStyle.BLURRED_ARTWORK && currentSong?.displayThumbnail != null) {
                                 PlayerBackgroundArtwork(currentSong.displayThumbnail!!, artworkCrossfade) { backgroundUrl ->
@@ -1767,6 +1767,33 @@ fun PlayerScreen(
                                     usesCanvasThumbnail = usesCanvasThumbnail,
                                 )
                             }
+                        } else if (playerType == PlayerType.BENTO && !showVideoSurface) {
+                            BentoPortraitPlayerContent(
+                                viewModel = viewModel,
+                                currentSong = currentSong,
+                                crossfadeNextArtworkUrl = crossfadeNextArtworkUrl,
+                                artworkCrossfadeProgress = artworkCrossfadeProgress,
+                                duration = duration,
+                                isPlaying = isPlaying,
+                                isLiked = isLiked,
+                                uiState = uiState,
+                                isPlayerLoading = isPlayerLoading,
+                                contentActive = contentActive,
+                                hasVisibleVideoTransitionIndicator = hasVisibleVideoTransitionIndicator,
+                                canSeek = !isListenTogetherGuest,
+                                isLive = uiState.isLive || playbackResource?.isLive == true,
+                                playPauseFocusRequester = playPauseFocusRequester,
+                                onClose = onClose,
+                                onToggleLike = toggleDisplayedLike,
+                                onNavigateToArtist = onNavigateToArtist,
+                                onNavigateToAlbum = onNavigateToAlbum,
+                                isCasting = castState.isConnected,
+                                isBuffering = castState.isBuffering,
+                                bottomSpacerHeight =
+                                    if (usesCompactQueuePeek) QueuePeekHeight else QueuePeekHeight + 32.dp,
+                                maxHeight = maxHeight,
+                                bottomSheetState = bottomSheetState,
+                            )
                         } else {
                             // Split-screen windows can be shorter than the controls; scroll instead of overlapping them.
                             val portraitScroll = rememberScrollState()
@@ -2771,7 +2798,7 @@ fun PlayerScreen(
                                                     )
                                                 }
 
-                                                PlayerType.MODERN -> {
+                                                PlayerType.MODERN, PlayerType.BENTO -> {
                                                     PlayerPrimaryControls(
                                                         isPlaying = isPlaying,
                                                         isLoading = isPlayerLoading && contentActive,

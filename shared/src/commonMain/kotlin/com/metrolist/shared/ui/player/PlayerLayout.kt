@@ -33,12 +33,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.mandatorySystemGestures
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawing
@@ -49,6 +52,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonGroup
@@ -58,9 +62,11 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalToggleButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
@@ -69,9 +75,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,6 +96,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
@@ -150,6 +159,7 @@ import com.metrolist.shared.settings.PlayerBackgroundStyle
 import com.metrolist.shared.settings.PlayerType
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.LocalIsTv
+import com.metrolist.shared.ui.components.BottomSheetState
 import com.metrolist.shared.ui.components.CrossfadeArtwork
 import com.metrolist.shared.ui.components.PlayerConnectedButtonGroup
 import com.metrolist.shared.ui.components.PlayerLikeShareButtons
@@ -184,7 +194,9 @@ import com.metrolist.shared.ui.theme.ComponentShapes
 import com.metrolist.shared.ui.tv.tvFocusHighlight
 import com.metrolist.shared.ui.utils.verticalScrollWithDrag
 import com.metrolist.shared.utils.Logger
+import com.metrolist.shared.utils.formatDuration
 import com.metrolist.shared.viewmodels.PlayerViewModel
+import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.max
 
@@ -2151,3 +2163,447 @@ internal fun vintagePlayerControlsText() =
         pause = stringResource(Res.string.pause),
         next = stringResource(Res.string.next),
     )
+
+// Same short-screen threshold as the standard portrait player in PlayerScreen.kt.
+private val BentoMinPortraitPlayerHeight = 420.dp
+
+/**
+ * Bento Grid player layout, portrait phones only (see the v5-bento mockup).
+ *
+ * Top bar (collapse, NOW PLAYING, like), a bento row (big cover tile left, synced-lyrics
+ * tile and next-song tile stacked right), the song title with artist and album, and a white
+ * controls card holding the stock slider and the transport controls. The plain
+ * surfaceContainer background comes from PlayerScreen, which skips its artwork/gradient
+ * background layers for BENTO.
+ *
+ * Deliberate deviations from the mockup, forced by reusing the existing components:
+ * - The transport controls are the stock [PlayerPrimaryControls] pill; the mockup's bare
+ *   prev/next buttons and round pause button have no existing composable.
+ * - The lyrics tile uses inverseSurface colors instead of a fixed dark navy, so it stays a
+ *   contrast tile in dark theme too.
+ * - When a music video is playing, PlayerScreen falls back to the standard portrait layout
+ *   (the video surface needs the full artwork area), and BENTO shares the MODERN controls
+ *   arm there.
+ */
+@Composable
+internal fun BentoPortraitPlayerContent(
+    viewModel: PlayerViewModel,
+    currentSong: PlayerViewModel.SongUiModel?,
+    crossfadeNextArtworkUrl: String?,
+    artworkCrossfadeProgress: () -> Float,
+    duration: Long,
+    isPlaying: Boolean,
+    isLiked: Boolean,
+    uiState: PlayerViewModel.PlayerUiState,
+    isPlayerLoading: Boolean,
+    contentActive: Boolean,
+    hasVisibleVideoTransitionIndicator: Boolean,
+    canSeek: Boolean,
+    isLive: Boolean,
+    playPauseFocusRequester: FocusRequester,
+    onClose: () -> Unit,
+    onToggleLike: () -> Unit,
+    onNavigateToArtist: (String) -> Unit,
+    onNavigateToAlbum: (String) -> Unit,
+    isCasting: Boolean,
+    isBuffering: Boolean,
+    bottomSpacerHeight: Dp,
+    maxHeight: Dp,
+    bottomSheetState: BottomSheetState,
+    modifier: Modifier = Modifier,
+) {
+    val hapticManager = rememberMetrolistHaptics()
+    val bentoScroll = rememberScrollState()
+    val scrollsBento = maxHeight < BentoMinPortraitPlayerHeight
+    // Open on the playback controls; the bottom bar would otherwise cover them.
+    LaunchedEffect(scrollsBento) {
+        if (scrollsBento) {
+            bentoScroll.scrollTo(snapshotFlow { bentoScroll.maxValue }.first { it > 0 })
+        }
+    }
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
+    val lyrics = uiState.lyrics
+    val hasTimedLyrics = lyrics.isNotEmpty() && LyricsUtils.hasPlaybackTiming(lyrics)
+    val nextSong = uiState.queueItems.getOrNull(uiState.currentQueueIndex + 1)
+    val hasRightColumn = hasTimedLyrics || nextSong != null
+
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .then(
+                    if (scrollsBento) {
+                        // Pulling down past the top still collapses the player.
+                        Modifier
+                            .nestedScroll(bottomSheetState.preUpPostDownNestedScrollConnection)
+                            .verticalScroll(bentoScroll)
+                            .height(BentoMinPortraitPlayerHeight)
+                    } else {
+                        Modifier.fillMaxHeight()
+                    },
+                ).windowInsetsPadding(WindowInsets.safeDrawing)
+                .windowInsetsPadding(
+                    WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom),
+                ).padding(horizontal = 24.dp)
+                .padding(top = 16.dp),
+    ) {
+        // Top bar: collapse chevron, NOW PLAYING, like.
+        Row(
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(
+                onClick = onClose,
+                modifier = Modifier.size(36.dp),
+            ) {
+                Icon(
+                    imageVector = MetrolistIcons.Outlined.KeyboardArrowDown,
+                    contentDescription = stringResource(Res.string.collapse),
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            Text(
+                text = stringResource(Res.string.now_playing).uppercase(),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(
+                onClick = onToggleLike,
+                modifier = Modifier.size(36.dp),
+            ) {
+                Icon(
+                    imageVector =
+                        if (isLiked) MetrolistIcons.Filled.Favorite else MetrolistIcons.Outlined.FavoriteBorder,
+                    contentDescription = stringResource(if (isLiked) Res.string.unlike else Res.string.action_like),
+                    tint = if (isLiked) MaterialTheme.colorScheme.error else onSurface,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        if (uiState.isLyricsVisible) {
+            // The full lyrics view replaces the bento row, like in the standard portrait player.
+            LyricsViewWithPosition(
+                viewModel = viewModel,
+                lyrics = uiState.lyrics,
+                songwriters = uiState.lyricsSongwriters,
+                agents = uiState.lyricsAgents,
+                provider = uiState.lyricsProvider,
+                timingOffsetMs = uiState.lyricsOffsetMs,
+                onSeek = viewModel::seekToPosition,
+                isLoading = uiState.isLyricsLoading,
+                textColor = onSurface,
+                isCasting = isCasting,
+                isBuffering = isBuffering,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            // Bento row: big cover tile left, lyrics + next-song tiles stacked right.
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val coverWeight = if (hasRightColumn) 0.62f else 1f
+                val gap = if (hasRightColumn) 12.dp else 0.dp
+                val bentoHeight = (maxWidth - gap) * coverWeight / 0.76f
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(bentoHeight),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .weight(coverWeight)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(16.dp)),
+                    ) {
+                        CrossfadeArtwork(
+                            currentUrl = currentSong?.displayThumbnail,
+                            nextUrl = crossfadeNextArtworkUrl,
+                            progress = artworkCrossfadeProgress,
+                            contentDescription = stringResource(Res.string.album_art),
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    if (hasRightColumn) {
+                        Column(
+                            modifier = Modifier.weight(0.38f).fillMaxHeight(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            if (hasTimedLyrics) {
+                                BentoLyricsTile(
+                                    viewModel = viewModel,
+                                    lyrics = lyrics,
+                                    songId = currentSong?.id,
+                                    timingOffsetMs = uiState.lyricsOffsetMs,
+                                    isPlaying = isPlaying,
+                                    isCasting = isCasting,
+                                    isBuffering = isBuffering,
+                                    modifier = Modifier.weight(1f, fill = true),
+                                )
+                            }
+                            nextSong?.let { song ->
+                                BentoNextSongTile(
+                                    nextSong = song,
+                                    modifier =
+                                        if (hasTimedLyrics) {
+                                            Modifier.fillMaxWidth()
+                                        } else {
+                                            Modifier.weight(1f, fill = true)
+                                        },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Song title with artist and album.
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = currentSong?.title ?: stringResource(Res.string.unknown),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = onSurface,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier =
+                    Modifier
+                        .clickable(enabled = currentSong?.albumId != null) {
+                            currentSong?.albumId?.let(onNavigateToAlbum)
+                        }.then(
+                            currentSong?.let { song ->
+                                rememberTrackMarquee(
+                                    trackId = song.id,
+                                    enabled = LocalPlayerContentActive.current,
+                                    initialDelayMillis = 3000L,
+                                )
+                            } ?: Modifier,
+                        ),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PlayerArtistLine(
+                    artists = currentSong?.artists,
+                    onNavigateToArtist = onNavigateToArtist,
+                    iterations = if (LocalPlayerContentActive.current) 1 else 0,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = onSurfaceVariant,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                currentSong?.album?.let { album ->
+                    Text(
+                        text = " · $album",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        // Push the controls card to the bottom on tall screens.
+        Spacer(modifier = Modifier.weight(1f))
+
+        // Controls card: stock slider + transport controls.
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            shadowElevation = 6.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                PlayerProgressSlider(
+                    viewModel = viewModel,
+                    duration = duration,
+                    isPlaying = isPlaying,
+                    textBackgroundColor = onSurface,
+                    canSeek = canSeek,
+                    isCasting = isCasting,
+                    songId = currentSong?.id,
+                    isLive = isLive,
+                )
+                PlayerPrimaryControls(
+                    isPlaying = isPlaying,
+                    isLoading = isPlayerLoading && contentActive,
+                    showLoadingIndicator = !hasVisibleVideoTransitionIndicator,
+                    playText = stringResource(Res.string.play),
+                    pauseText = stringResource(Res.string.pause),
+                    onSkipPrevious = {
+                        hapticManager.perform(HapticEvent.PRESS)
+                        viewModel.previous()
+                    },
+                    onTogglePlay = {
+                        hapticManager.perform(HapticEvent.PRESS)
+                        viewModel.togglePlayPause()
+                    },
+                    onSkipNext = {
+                        hapticManager.perform(HapticEvent.PRESS)
+                        viewModel.next()
+                    },
+                    showLabels = false,
+                    useRoundedRect = Settings.shared.useRoundedRectPlayButton,
+                    modifier = Modifier.fillMaxWidth(),
+                    buttonHeight = 64.dp,
+                    playPauseFocusRequester = playPauseFocusRequester,
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(bottomSpacerHeight))
+    }
+}
+
+/** Dark tile showing the previous sung lines dimmed and the active line bright. */
+@Composable
+private fun BentoLyricsTile(
+    viewModel: PlayerViewModel,
+    lyrics: List<LyricsEntry>,
+    songId: String?,
+    timingOffsetMs: Int,
+    isPlaying: Boolean,
+    isCasting: Boolean,
+    isBuffering: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val lyricsPositionState =
+        rememberCaptionLyricsPositionState(
+            lyrics = lyrics,
+            currentPositionFlow = viewModel.currentPosition,
+            positionReader = viewModel::currentPositionMs,
+            playbackSpeed = viewModel.playbackSpeed.collectAsState().value,
+            isPlaying = isPlaying,
+            enabled = LocalPlayerPositionActive.current,
+            songId = songId,
+            timingOffsetMs = timingOffsetMs,
+            isCasting = isCasting,
+            isBuffering = isBuffering,
+            finalLineDurationMs = LyricsUtils.FINAL_DYNAMIC_LINE_DURATION_MS,
+        )
+    val currentLineIndex by remember(lyrics, lyricsPositionState) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            LyricsUtils.findCurrentLineIndex(lyrics, lyricsPositionState.value)
+        }
+    }
+    // The context lines skip background vocals and blank instrumental markers.
+    val previousLines =
+        remember(lyrics, currentLineIndex) {
+            lyrics
+                .take(currentLineIndex.coerceAtLeast(0))
+                .filter { !it.isBackground && it.text.isNotBlank() }
+                .takeLast(2)
+        }
+    val currentLine = lyrics.getOrNull(currentLineIndex)
+    val tileTextColor = MaterialTheme.colorScheme.inverseOnSurface
+    Column(
+        modifier =
+            modifier
+                .background(MaterialTheme.colorScheme.inverseSurface, RoundedCornerShape(16.dp))
+                .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        previousLines.forEach { line ->
+            key(line) {
+                Text(
+                    text = contextLyricsText(line),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = tileTextColor.copy(alpha = 0.45f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        currentLine?.let { line ->
+            key(line) {
+                Text(
+                    text = contextLyricsText(line),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = tileTextColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** White tile with the next queue item: small thumb, title, artist, duration. */
+@Composable
+private fun BentoNextSongTile(
+    nextSong: PlayerViewModel.QueueItemUiModel,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier =
+            modifier
+                .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(16.dp))
+                .padding(12.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier =
+                    Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            ) {
+                AsyncImage(
+                    url = nextSong.thumbnail,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = nextSong.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = nextSong.artists,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                nextSong.duration?.let { durationMs ->
+                    Text(
+                        text = formatDuration(durationMs),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}

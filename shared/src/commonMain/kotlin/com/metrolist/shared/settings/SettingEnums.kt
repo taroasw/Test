@@ -179,6 +179,7 @@ enum class PlayerType {
     MODERN,
     VINTAGE,
     CLASSIC,
+    BENTO,
 }
 
 enum class MiniPlayerType {
