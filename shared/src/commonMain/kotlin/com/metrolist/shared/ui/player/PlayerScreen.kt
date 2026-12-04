@@ -1793,6 +1793,7 @@ fun PlayerScreen(
                                 bottomSpacerHeight =
                                     if (usesCompactQueuePeek) QueuePeekHeight else QueuePeekHeight + 32.dp,
                                 maxHeight = maxHeight,
+                                bottomBarHeight = queuePeekHeight,
                                 bottomSheetState = bottomSheetState,
                             )
                         } else {

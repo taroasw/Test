@@ -2227,6 +2227,10 @@ internal fun BentoPortraitPlayerContent(
     isBuffering: Boolean,
     bottomSpacerHeight: Dp,
     maxHeight: Dp,
+    // Height of the bottom action bar (the sheet's collapsed peek), which
+    // overlays the bottom of the player. The scrolling column must end above
+    // it, or rows would draw behind its buttons.
+    bottomBarHeight: Dp,
     bottomSheetState: BottomSheetState,
     modifier: Modifier = Modifier,
 ) {
@@ -2288,19 +2292,20 @@ internal fun BentoPortraitPlayerContent(
         modifier =
             modifier
                 .fillMaxWidth()
-                .fillMaxHeight()
                 .then(
                     if (scrollsBento) {
                         // Pulling down past the top still collapses the player.
-                        // The column fills the sheet and scrolls its content;
-                        // a fixed height taller than the sheet would push the
-                        // controls card below the visible area and let rows
-                        // draw over the bottom action bar.
+                        // The column ends above the bottom action bar: it
+                        // fills the sheet's visible height (maxHeight minus
+                        // the bar), so nothing scrolls under the bar's
+                        // buttons. A full-screen height would let the Up Next
+                        // rows draw over the action bar when scrolled up.
                         Modifier
+                            .height(maxHeight - bottomBarHeight)
                             .nestedScroll(bottomSheetState.preUpPostDownNestedScrollConnection)
                             .verticalScroll(bentoScroll)
                     } else {
-                        Modifier
+                        Modifier.fillMaxHeight()
                     },
                 ).windowInsetsPadding(WindowInsets.safeDrawing)
                 .windowInsetsPadding(
