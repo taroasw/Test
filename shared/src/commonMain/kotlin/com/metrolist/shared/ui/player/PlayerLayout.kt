@@ -2207,6 +2207,7 @@ internal fun BentoPortraitPlayerContent(
     playPauseFocusRequester: FocusRequester,
     onClose: () -> Unit,
     onToggleLike: () -> Unit,
+    onShowLyricsMenu: () -> Unit,
     onNavigateToArtist: (String) -> Unit,
     onNavigateToAlbum: (String) -> Unit,
     isCasting: Boolean,
@@ -2258,7 +2259,7 @@ internal fun BentoPortraitPlayerContent(
                 ).padding(horizontal = 24.dp)
                 .padding(top = 16.dp),
     ) {
-        // Top bar: collapse chevron, NOW PLAYING, like.
+        // Top bar: collapse chevron, NOW PLAYING, lyrics menu, like.
         Row(
             modifier = Modifier.fillMaxWidth().height(48.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -2281,6 +2282,20 @@ internal fun BentoPortraitPlayerContent(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.weight(1f),
             )
+            IconButton(
+                onClick = {
+                    hapticManager.perform(HapticEvent.PRESS)
+                    onShowLyricsMenu()
+                },
+                modifier = Modifier.size(36.dp),
+            ) {
+                Icon(
+                    imageVector = MetrolistIcons.Default.MoreVert,
+                    contentDescription = stringResource(Res.string.more_lyrics_options),
+                    tint = onSurface,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
             IconButton(
                 onClick = onToggleLike,
                 modifier = Modifier.size(36.dp),

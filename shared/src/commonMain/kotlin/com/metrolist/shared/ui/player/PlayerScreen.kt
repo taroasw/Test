@@ -1785,6 +1785,7 @@ fun PlayerScreen(
                                 playPauseFocusRequester = playPauseFocusRequester,
                                 onClose = onClose,
                                 onToggleLike = toggleDisplayedLike,
+                                onShowLyricsMenu = { showLyricsMenu = true },
                                 onNavigateToArtist = onNavigateToArtist,
                                 onNavigateToAlbum = onNavigateToAlbum,
                                 isCasting = castState.isConnected,
