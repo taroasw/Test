@@ -2231,10 +2231,11 @@ internal fun BentoPortraitPlayerContent(
     // Auto-show the full lyrics view when a song with lyrics starts, so the
     // lyrics are already on screen without tapping the lyrics button.
     // Lyrics are otherwise only fetched while the lyrics view is visible, so
-    // the effect starts the fetch itself on a song change; it re-runs when
-    // loading starts or lyrics arrive. It fires at most once per song, so
-    // hiding the lyrics mid-song stays hidden until the next song. Songs
-    // without lyrics never trigger it.
+    // the effect starts the fetch itself on a song change. The view is only
+    // shown once lyrics have actually arrived: showing it while loading would
+    // leave a no-lyrics song stuck on an empty lyrics view, and those songs
+    // must stay on the bento row. It fires at most once per song, so hiding
+    // the lyrics mid-song stays hidden until the next song.
     var lyricsAutoShownSongId by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(currentSong?.id, uiState.lyrics.isNotEmpty(), uiState.isLyricsLoading) {
         val song = currentSong ?: return@LaunchedEffect
@@ -2242,7 +2243,7 @@ internal fun BentoPortraitPlayerContent(
         if (uiState.lyrics.isEmpty() && !uiState.isLyricsLoading) {
             viewModel.loadLyrics(song)
         }
-        if (uiState.lyrics.isNotEmpty() || uiState.isLyricsLoading) {
+        if (uiState.lyrics.isNotEmpty()) {
             lyricsAutoShownSongId = song.id
             viewModel.setLyricsVisible(true)
         }
