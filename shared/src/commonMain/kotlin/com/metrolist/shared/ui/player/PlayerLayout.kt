@@ -79,8 +79,10 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
@@ -2226,6 +2228,21 @@ internal fun BentoPortraitPlayerContent(
             bentoScroll.scrollTo(snapshotFlow { bentoScroll.maxValue }.first { it > 0 })
         }
     }
+    // Auto-show the full lyrics view when a song with lyrics starts, so the
+    // lyrics are already on screen without tapping the lyrics button.
+    // On a song change the lyrics are cleared and not yet loading, so the
+    // effect also re-runs when loading starts or lyrics arrive. It fires at
+    // most once per song, so hiding the lyrics mid-song stays hidden until
+    // the next song. Songs without lyrics never trigger it.
+    var lyricsAutoShownSongId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(currentSong?.id, lyrics.isNotEmpty(), uiState.isLyricsLoading) {
+        val songId = currentSong?.id ?: return@LaunchedEffect
+        if (lyricsAutoShownSongId == songId) return@LaunchedEffect
+        if (lyrics.isNotEmpty() || uiState.isLyricsLoading) {
+            lyricsAutoShownSongId = songId
+            viewModel.setLyricsVisible(true)
+        }
+    }
     val onSurface = MaterialTheme.colorScheme.onSurface
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
     val lyrics = uiState.lyrics
@@ -2473,6 +2490,10 @@ internal fun BentoPortraitPlayerContent(
                     )
                 }
             }
+        } else if (uiState.isLyricsVisible) {
+            // The full lyrics view already fills the middle; only a small gap
+            // is needed so the controls card sits right below the title.
+            Spacer(modifier = Modifier.height(16.dp))
         } else {
             // Push the controls card to the bottom on tall screens.
             Spacer(modifier = Modifier.weight(1f))
@@ -2612,7 +2633,7 @@ private fun BentoLyricsTile(
                     text = contextLyricsText(line),
                     style = MaterialTheme.typography.bodyMedium,
                     color = tileTextColor.copy(alpha = 0.45f),
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -2624,7 +2645,7 @@ private fun BentoLyricsTile(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = tileTextColor,
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -2635,7 +2656,7 @@ private fun BentoLyricsTile(
                     text = contextLyricsText(line),
                     style = MaterialTheme.typography.bodyMedium,
                     color = tileTextColor.copy(alpha = 0.45f),
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
