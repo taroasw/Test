@@ -2636,7 +2636,7 @@ private fun BentoLyricsTile(
             key(line) {
                 Text(
                     text = contextLyricsText(line),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = tileTextColor.copy(alpha = 0.45f),
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
@@ -2647,7 +2647,7 @@ private fun BentoLyricsTile(
             key(line) {
                 Text(
                     text = contextLyricsText(line),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
                     color = tileTextColor,
                     maxLines = 3,
@@ -2659,7 +2659,7 @@ private fun BentoLyricsTile(
             key(line) {
                 Text(
                     text = contextLyricsText(line),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = tileTextColor.copy(alpha = 0.45f),
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
