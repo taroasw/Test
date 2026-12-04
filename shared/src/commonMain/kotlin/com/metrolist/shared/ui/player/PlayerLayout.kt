@@ -2179,11 +2179,6 @@ internal fun vintagePlayerControlsText() =
 // of overlapping, like the standard portrait player does on short screens.
 private val BentoScrollThresholdHeight = 780.dp
 
-// Fixed height of the scrolling Bento column. With the queue list at its
-// fixed scrolling height below, the whole content (~877dp) no longer fits;
-// that is fine, the column scrolls and every element stays reachable.
-private val BentoScrollContentHeight = 700.dp
-
 // Up Next rows are 72-80dp tall; show about three rows when the column
 // scrolls. weight(1f) collapses to zero inside a scrollable Column, so the
 // list needs a fixed height here; it scrolls internally for longer queues.
@@ -2293,15 +2288,19 @@ internal fun BentoPortraitPlayerContent(
         modifier =
             modifier
                 .fillMaxWidth()
+                .fillMaxHeight()
                 .then(
                     if (scrollsBento) {
                         // Pulling down past the top still collapses the player.
+                        // The column fills the sheet and scrolls its content;
+                        // a fixed height taller than the sheet would push the
+                        // controls card below the visible area and let rows
+                        // draw over the bottom action bar.
                         Modifier
                             .nestedScroll(bottomSheetState.preUpPostDownNestedScrollConnection)
                             .verticalScroll(bentoScroll)
-                            .height(BentoScrollContentHeight)
                     } else {
-                        Modifier.fillMaxHeight()
+                        Modifier
                     },
                 ).windowInsetsPadding(WindowInsets.safeDrawing)
                 .windowInsetsPadding(
