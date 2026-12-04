@@ -324,13 +324,19 @@ internal fun SettingsUiRegistryBuilder.registerLyricsSettings(host: SharedSettin
             icon = MetrolistIcons.Outlined.Translate,
             tone = SettingsTone.ROSE,
         ) {
-            group("setup", stringResource(Res.string.ai_setup_title)) {
-                navigation(
-                    "aiSetup",
-                    stringResource(Res.string.ai_setup_title),
-                    SettingsPageId.LYRICS_AI_SETUP,
-                    description = stringResource(Res.string.ai_setup_description),
-                )
+            // The setup flow is OpenRouter-only (account + OAuth + free model),
+            // so the card is hidden for direct providers such as Google
+            // Translate, which need no account or API key. The setup page
+            // itself stays registered for when OpenRouter is selected again.
+            if (provider == "OpenRouter") {
+                group("setup", stringResource(Res.string.ai_setup_title)) {
+                    navigation(
+                        "aiSetup",
+                        stringResource(Res.string.ai_setup_title),
+                        SettingsPageId.LYRICS_AI_SETUP,
+                        description = stringResource(Res.string.ai_setup_description),
+                    )
+                }
             }
             group("runtime", stringResource(Res.string.ai_runtime)) {
                 switch(

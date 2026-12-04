@@ -314,6 +314,11 @@ class PlayerViewModel(
                     rawLyricsProvider = if (isNewSong) null else _uiState.value.rawLyricsProvider,
                     lyricsUserSelected = !isNewSong && _uiState.value.lyricsUserSelected,
                     isLyricsLoading = if (isNewSong) false else _uiState.value.isLyricsLoading,
+                    // A new song starts on the bento row: carrying the flag over
+                    // would briefly open the lyrics view for a song with no
+                    // lyrics ("Lyrics not found"). The Bento auto-show brings
+                    // the view back once the new song's lyrics arrive.
+                    isLyricsVisible = if (isNewSong) false else _uiState.value.isLyricsVisible,
                     lyricsProvider = if (isNewSong) null else _uiState.value.lyricsProvider,
                     lyricsQueryTitle = if (isNewSong) null else _uiState.value.lyricsQueryTitle,
                     lyricsQueryArtist = if (isNewSong) null else _uiState.value.lyricsQueryArtist,

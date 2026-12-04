@@ -2170,8 +2170,18 @@ internal fun vintagePlayerControlsText() =
         next = stringResource(Res.string.next),
     )
 
-// Same short-screen threshold as the standard portrait player in PlayerScreen.kt.
-private val BentoMinPortraitPlayerHeight = 420.dp
+// Below this height the fixed Bento layout (big cover + title + Up Next +
+// controls card) is taller than the available space, so the weighted middle
+// collapses to zero and the controls card overflows onto the bottom action
+// bar. Measured on a 360x640dp screen: the column gets ~512dp while the
+// fixed content needs ~629dp with a queue (~601dp without). Scroll instead
+// of overlapping, like the standard portrait player does on short screens.
+private val BentoScrollThresholdHeight = 780.dp
+
+// Fixed height of the scrolling Bento column. Must fit the whole fixed
+// content (~629dp with a queue) plus the column insets, so every element
+// stays reachable by scrolling.
+private val BentoScrollContentHeight = 700.dp
 
 /**
  * Bento Grid player layout, portrait phones only (see the v5-bento mockup).
@@ -2221,7 +2231,11 @@ internal fun BentoPortraitPlayerContent(
 ) {
     val hapticManager = rememberMetrolistHaptics()
     val bentoScroll = rememberScrollState()
-    val scrollsBento = maxHeight < BentoMinPortraitPlayerHeight
+    // The full lyrics view flexes to the available space, so it never needs
+    // scrolling; only the bento row (fixed-height cover + title + Up Next +
+    // controls) can overflow, and only then does the column scroll. When the
+    // lyrics view opens, scrolling switches off and the lyrics flex again.
+    val scrollsBento = maxHeight < BentoScrollThresholdHeight && !uiState.isLyricsVisible
     // Open on the playback controls; the bottom bar would otherwise cover them.
     LaunchedEffect(scrollsBento) {
         if (scrollsBento) {
@@ -2271,7 +2285,7 @@ internal fun BentoPortraitPlayerContent(
                         Modifier
                             .nestedScroll(bottomSheetState.preUpPostDownNestedScrollConnection)
                             .verticalScroll(bentoScroll)
-                            .height(BentoMinPortraitPlayerHeight)
+                            .height(BentoScrollContentHeight)
                     } else {
                         Modifier.fillMaxHeight()
                     },
