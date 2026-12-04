@@ -132,6 +132,7 @@ import com.metrolist.shared.generated.resources.lyrics
 import com.metrolist.shared.generated.resources.lyrics_auto_scroll_btn
 import com.metrolist.shared.generated.resources.lyrics_not_found
 import com.metrolist.shared.generated.resources.lyrics_provided_by
+import com.metrolist.shared.generated.resources.lyrics_providers_loading
 import com.metrolist.shared.generated.resources.more_lyrics_options
 import com.metrolist.shared.generated.resources.more_options
 import com.metrolist.shared.generated.resources.next
@@ -2228,7 +2229,10 @@ internal fun BentoPortraitPlayerContent(
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
     val lyrics = uiState.lyrics
     val hasTimedLyrics = lyrics.isNotEmpty() && LyricsUtils.hasPlaybackTiming(lyrics)
-    val hasRightColumn = hasTimedLyrics
+    val nextSong = uiState.queueItems.getOrNull(uiState.currentQueueIndex + 1)
+    // The right column stays visible while lyrics load or when a next song exists,
+    // so the cover never grows into a giant that crushes the Up Next list.
+    val hasRightColumn = hasTimedLyrics || uiState.isLyricsLoading || nextSong != null
     // Queue entries after the current song, paired with their entry keys for tap-to-play.
     val upcomingStart = (uiState.currentQueueIndex + 1).coerceAtLeast(0)
     val upcomingQueue =
@@ -2314,7 +2318,11 @@ internal fun BentoPortraitPlayerContent(
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 val coverWeight = if (hasRightColumn) 0.62f else 1f
                 val gap = if (hasRightColumn) 12.dp else 0.dp
-                val bentoHeight = (maxWidth - gap) * coverWeight / 0.76f
+                // Cap the height at the with-column value so the cover never grows
+                // into a giant that crushes the Up Next list when the column is absent.
+                val bentoHeight =
+                    ((maxWidth - gap) * coverWeight / 0.76f)
+                        .coerceAtMost((maxWidth - 12.dp) * 0.62f / 0.76f)
                 Row(
                     modifier = Modifier.fillMaxWidth().height(bentoHeight),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -2339,16 +2347,29 @@ internal fun BentoPortraitPlayerContent(
                         Column(
                             modifier = Modifier.weight(0.38f).fillMaxHeight(),
                         ) {
-                            BentoLyricsTile(
-                                viewModel = viewModel,
-                                lyrics = lyrics,
-                                songId = currentSong?.id,
-                                timingOffsetMs = uiState.lyricsOffsetMs,
-                                isPlaying = isPlaying,
-                                isCasting = isCasting,
-                                isBuffering = isBuffering,
-                                modifier = Modifier.weight(1f, fill = true),
-                            )
+                            if (hasTimedLyrics) {
+                                BentoLyricsTile(
+                                    viewModel = viewModel,
+                                    lyrics = lyrics,
+                                    songId = currentSong?.id,
+                                    timingOffsetMs = uiState.lyricsOffsetMs,
+                                    isPlaying = isPlaying,
+                                    isCasting = isCasting,
+                                    isBuffering = isBuffering,
+                                    modifier = Modifier.weight(1f, fill = true),
+                                )
+                            } else if (uiState.isLyricsLoading) {
+                                BentoLyricsLoadingTile(
+                                    modifier = Modifier.weight(1f, fill = true),
+                                )
+                            } else {
+                                nextSong?.let { song ->
+                                    BentoNextSongTile(
+                                        nextSong = song,
+                                        modifier = Modifier.weight(1f, fill = true),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -2490,6 +2511,28 @@ internal fun BentoPortraitPlayerContent(
         }
 
         Spacer(modifier = Modifier.height(bottomSpacerHeight))
+    }
+}
+
+/** Placeholder tile shown while synced lyrics are still loading. */
+@Composable
+private fun BentoLyricsLoadingTile(
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier =
+            modifier
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(16.dp))
+                .padding(16.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = stringResource(Res.string.lyrics_providers_loading),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
