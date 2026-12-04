@@ -51,6 +51,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -145,6 +147,7 @@ import com.metrolist.shared.generated.resources.small_album_art
 import com.metrolist.shared.generated.resources.song
 import com.metrolist.shared.generated.resources.unknown
 import com.metrolist.shared.generated.resources.unlike
+import com.metrolist.shared.generated.resources.up_next
 import com.metrolist.shared.generated.resources.video
 import com.metrolist.shared.model.AgentInfo
 import com.metrolist.shared.model.LyricsEntry
@@ -2225,8 +2228,11 @@ internal fun BentoPortraitPlayerContent(
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
     val lyrics = uiState.lyrics
     val hasTimedLyrics = lyrics.isNotEmpty() && LyricsUtils.hasPlaybackTiming(lyrics)
-    val nextSong = uiState.queueItems.getOrNull(uiState.currentQueueIndex + 1)
-    val hasRightColumn = hasTimedLyrics || nextSong != null
+    val hasRightColumn = hasTimedLyrics
+    // Queue entries after the current song, paired with their entry keys for tap-to-play.
+    val upcomingStart = (uiState.currentQueueIndex + 1).coerceAtLeast(0)
+    val upcomingQueue =
+        uiState.queueItems.drop(upcomingStart).zip(uiState.queueEntryKeys.drop(upcomingStart))
 
     Column(
         modifier =
@@ -2304,7 +2310,7 @@ internal fun BentoPortraitPlayerContent(
                 modifier = Modifier.weight(1f),
             )
         } else {
-            // Bento row: big cover tile left, lyrics + next-song tiles stacked right.
+            // Bento row: big cover tile left, lyrics tile right.
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 val coverWeight = if (hasRightColumn) 0.62f else 1f
                 val gap = if (hasRightColumn) 12.dp else 0.dp
@@ -2332,31 +2338,17 @@ internal fun BentoPortraitPlayerContent(
                     if (hasRightColumn) {
                         Column(
                             modifier = Modifier.weight(0.38f).fillMaxHeight(),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            if (hasTimedLyrics) {
-                                BentoLyricsTile(
-                                    viewModel = viewModel,
-                                    lyrics = lyrics,
-                                    songId = currentSong?.id,
-                                    timingOffsetMs = uiState.lyricsOffsetMs,
-                                    isPlaying = isPlaying,
-                                    isCasting = isCasting,
-                                    isBuffering = isBuffering,
-                                    modifier = Modifier.weight(1f, fill = true),
-                                )
-                            }
-                            nextSong?.let { song ->
-                                BentoNextSongTile(
-                                    nextSong = song,
-                                    modifier =
-                                        if (hasTimedLyrics) {
-                                            Modifier.fillMaxWidth()
-                                        } else {
-                                            Modifier.weight(1f, fill = true)
-                                        },
-                                )
-                            }
+                            BentoLyricsTile(
+                                viewModel = viewModel,
+                                lyrics = lyrics,
+                                songId = currentSong?.id,
+                                timingOffsetMs = uiState.lyricsOffsetMs,
+                                isPlaying = isPlaying,
+                                isCasting = isCasting,
+                                isBuffering = isBuffering,
+                                modifier = Modifier.weight(1f, fill = true),
+                            )
                         }
                     }
                 }
@@ -2417,8 +2409,38 @@ internal fun BentoPortraitPlayerContent(
             }
         }
 
-        // Push the controls card to the bottom on tall screens.
-        Spacer(modifier = Modifier.weight(1f))
+        // Up Next fills the middle on tall screens; without a queue it stays a spacer
+        // that pushes the controls card to the bottom. Hidden with the full lyrics view.
+        if (!uiState.isLyricsVisible && upcomingQueue.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = stringResource(Res.string.up_next).uppercase(),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            LazyColumn(
+                modifier = Modifier.weight(1f, fill = true).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(bottom = 8.dp),
+            ) {
+                items(upcomingQueue, key = { (_, entryKey) -> entryKey }) { (song, entryKey) ->
+                    BentoNextSongTile(
+                        nextSong = song,
+                        modifier =
+                            Modifier.fillMaxWidth().clickable {
+                                hapticManager.perform(HapticEvent.PRESS)
+                                viewModel.playQueueEntry(entryKey)
+                            },
+                    )
+                }
+            }
+        } else {
+            // Push the controls card to the bottom on tall screens.
+            Spacer(modifier = Modifier.weight(1f))
+        }
 
         // Controls card: stock slider + transport controls.
         Surface(
@@ -2471,7 +2493,7 @@ internal fun BentoPortraitPlayerContent(
     }
 }
 
-/** Dark tile showing the previous sung lines dimmed and the active line bright. */
+/** Theme-aware tile showing the previous sung lines dimmed and the active line bright. */
 @Composable
 private fun BentoLyricsTile(
     viewModel: PlayerViewModel,
@@ -2511,11 +2533,11 @@ private fun BentoLyricsTile(
                 .takeLast(2)
         }
     val currentLine = lyrics.getOrNull(currentLineIndex)
-    val tileTextColor = MaterialTheme.colorScheme.inverseOnSurface
+    val tileTextColor = MaterialTheme.colorScheme.onSurface
     Column(
         modifier =
             modifier
-                .background(MaterialTheme.colorScheme.inverseSurface, RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(16.dp))
                 .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
